@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-28
+
+### Changed
+
+- Releases are published from GitHub Actions with npm OIDC trusted publishing and provenance
+  attestations; no long-lived npm token is used.
+- CI actions updated to `actions/checkout@v5` and `actions/setup-node@v5`.
+
 ## [0.1.0] - 2026-11-28
 
 First public release.
@@ -25,5 +33,6 @@ First public release.
 - Threshold tones: neutral above 20 % left, amber at ≤ 20 %, red at ≤ 10 %.
 - English and Simplified Chinese plugin metadata; original gauge icon.
 
-[Unreleased]: https://github.com/dli7319/dsh-provider-quota/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/dli7319/dsh-provider-quota/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.1
 [0.1.0]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.0
