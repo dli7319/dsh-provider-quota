@@ -1,6 +1,19 @@
 # Open-source and publish plan — dsh-provider-quota
 
-Status: **plan only** — nothing has been pushed or published.
+Status: **Phases 1, 2 and 4 done** (2026-11-28) — repository scaffolded and pushed,
+nothing published to npm yet. Remaining: the one interactive npm publish, trusted
+publisher setup, then the first CI release.
+
+| Step | State |
+|---|---|
+| Repo scaffold, metadata, LICENSE/README/CHANGELOG/SECURITY, workflows | done |
+| Clean docs screenshots (`docs/media/`, excluded from npm tarball) | done |
+| `npm run check` green; tarball audited (11 files, no PNGs) | done |
+| Git history, `v0.1.0` tag, public repo, `npm-publish` environment | done |
+| First npm publish (interactive 2FA) | **yours to run** |
+| `npm trust github …` + disallow tokens | **yours to run** |
+| GitHub Release `v0.1.0`, then 0.1.1 provenance release | after the two steps above |
+
 
 Targets:
 
