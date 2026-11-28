@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-28
+
+First public release.
+
+### Added
+
+- Composer pill showing the selected provider's subscription quota, styled like the host's own
+  composer readings (gauge icon, provider label, worst-window reading).
+- Popover with one row per reported window: remaining share, bar, reset time, manual refresh, and
+  an `Updated` hint. Styled with the host menu material and statistics-dialog geometry.
+- Provider-reactive visibility: the pill appears only while the selected model runs on a supported
+  provider and disappears for any other provider without a reload.
+- `provider_quota` agent tool with an optional `provider` argument and structured per-window output.
+- Authenticated `/provider-quota` RPC channel for the browser half (no public HTTP route).
+- Provider registry (`PROVIDERS` in `quota.js`, `QUOTA_PROVIDERS` in `client.js`) with an
+  OpenCode Go reader (5-hour, weekly, monthly windows).
+- Threshold tones: neutral above 20 % left, amber at ≤ 20 %, red at ≤ 10 %.
+- English and Simplified Chinese plugin metadata; original gauge icon.
+
+[Unreleased]: https://github.com/dli7319/dsh-provider-quota/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.0

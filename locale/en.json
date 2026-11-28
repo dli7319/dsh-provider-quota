@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Provider quota",
+    "description": "Shows subscription quota for the selected model provider beside the composer, and answers quota questions through the provider_quota tool. Ships with an OpenCode Go reader.",
+    "detail": "docs/DETAIL.md"
+  }
+}
