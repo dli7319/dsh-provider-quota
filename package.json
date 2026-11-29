@@ -1,6 +1,6 @@
 {
   "name": "@david18284/dsh-provider-quota",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Provider subscription quota for DeepSeek Harness: a composer pill that follows the selected model provider, a popover with the reported windows, and a provider_quota agent tool. Ships with an OpenCode Go reader.",
   "license": "MIT",
   "author": "David Li",
