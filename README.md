@@ -38,7 +38,7 @@ a composer pill that follows the selected model, a popover with the reported win
 | DeepSeek Harness | `0.2.2-rc.5` through `0.2.x` (`engines.dsh`) |
 | Web GUI | The composer pill and popover; the `provider_quota` tool also works without it |
 | Node.js | `24.9.0` or newer (the harness's own floor) |
-| OpenCode Go | `OPENCODE_API_KEY`, else the OpenCode CLI's `auth.json` |
+| OpenCode Go | A key saved in the harness model settings, else `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`, else the OpenCode CLI's `auth.json` |
 
 ## Install
 
@@ -95,8 +95,9 @@ Monthly: 76% left (24% used, resets 2026-12-26T04:33:19.000Z)
 
 1. The browser half reads the selected model provider from the harness's model-directory service
    and asks the Host for that provider's quota over the authenticated `/provider-quota` RPC bridge.
-2. The Host reads the credential (`OPENCODE_API_KEY`, else the OpenCode CLI's `auth.json`), calls
-   the provider's usage endpoint, and normalizes the reply to
+2. The Host resolves the credential — the harness credential store's `OPENCODE_GO_API_KEY`
+   reference, then `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY` in the environment, then the OpenCode
+   CLI's `auth.json` — calls the provider's usage endpoint, and normalizes the reply to
    `{ provider, label, fetchedAt, windows[] }`. The credential never reaches the browser or the
    session log.
 3. Results are cached per provider. The popover reads on open, every 60 s while open, and on demand;
@@ -108,7 +109,7 @@ Monthly: 76% left (24% used, resets 2026-12-26T04:33:19.000Z)
 
 | Provider id | Plan | Windows | Credential |
 | --- | --- | --- | --- |
-| `opencode-go` | OpenCode Go | 5-hour, weekly, monthly | `OPENCODE_API_KEY`, else the OpenCode CLI's `auth.json` |
+| `opencode-go` | OpenCode Go | 5-hour, weekly, monthly | Harness credential store (`OPENCODE_GO_API_KEY`), else `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`, else the OpenCode CLI's `auth.json` |
 
 The OpenCode Go usage endpoint (`https://opencode.ai/zen/go/v1/usage`) is **not documented as a
 public API**; treat the reader as experimental and expect it to need updating if that endpoint
@@ -129,7 +130,8 @@ automatically while that provider is selected. PRs welcome.
 ## Privacy and data
 
 - The credential is read **in the harness host process only**; it never reaches the browser or the
-  session log.
+  session log. A key saved in the model settings stays in the harness credential store and is
+  resolved by reference; it is never copied into the process environment.
 - It is sent only to the provider's quota endpoint, and the browser reads quota through the
   authenticated harness RPC bridge (`/provider-quota`), not a public HTTP route.
 - Only quota percentages and reset times are exchanged; no prompts, completions, or session data.

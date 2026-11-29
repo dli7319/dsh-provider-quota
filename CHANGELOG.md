@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- A key saved in the harness model settings is now used. The reader resolves the credential
+  store's `OPENCODE_GO_API_KEY` reference before any environment fallback, so the key can be
+  rotated in the UI without exporting it to the process environment.
+- `npm test` covers credential precedence — credential store, environment, and the OpenCode
+  CLI's `auth.json` — with a stubbed provider request.
+
+### Changed
+
+- The `NO_KEY` message names the model-settings route, both environment variables, and the
+  OpenCode CLI sign-in instead of only `OPENCODE_API_KEY`.
+
 ## [0.1.1] - 2026-11-28
 
 ### Changed

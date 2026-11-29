@@ -53,8 +53,11 @@ selected. Providers without an entry are simply invisible to this bundle.
 
 Read-only, in this order:
 
-1. `OPENCODE_API_KEY` in the harness process environment.
-2. `$XDG_DATA_HOME/opencode/auth.json`, then `~/.local/share/opencode/auth.json`:
+1. The harness credential store, resolving `OPENCODE_GO_API_KEY` and then
+   `OPENCODE_API_KEY`. A key saved in the harness model settings lives here, because a
+   stored value never enters the process environment.
+2. `OPENCODE_GO_API_KEY` and then `OPENCODE_API_KEY` in the harness process environment.
+3. `$XDG_DATA_HOME/opencode/auth.json`, then `~/.local/share/opencode/auth.json`:
    the `opencode-go` entry's API key, falling back to the `opencode` entry.
 
 The key is sent only to `https://opencode.ai/zen/go/v1/usage` and never reaches
