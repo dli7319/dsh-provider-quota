@@ -29,7 +29,8 @@
     "node": ">=24.9.0"
   },
   "scripts": {
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs && node scripts/test-credentials.mjs",
+    "test": "node scripts/test-credentials.mjs"
   },
   "publishConfig": {
     "access": "public"

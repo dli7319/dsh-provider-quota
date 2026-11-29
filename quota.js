@@ -15,6 +15,17 @@ import { join } from 'node:path'
 /** Provider endpoint that reports the Go plan's three rolling windows. */
 export const USAGE_URL = 'https://opencode.ai/zen/go/v1/usage'
 
+/**
+ * Credential references consulted for the Go key, most specific first.
+ *
+ * The first is the reference the harness stores when a key is saved for the
+ * `opencode-go` route (`apiKeyEnv: OPENCODE_GO_API_KEY`); the second is the
+ * documented environment variable. A stored key is only reachable through one
+ * of these names: the harness credential store keeps values out of the process
+ * environment, so `process.env` alone never sees a key saved in settings.
+ */
+export const CREDENTIAL_REFS = Object.freeze(['OPENCODE_GO_API_KEY', 'OPENCODE_API_KEY'])
+
 /** One usage window, in reporting order. */
 const WINDOWS = [
   { id: 'rolling', key: 'fiveHour', label: '5h' },
@@ -62,14 +73,20 @@ function authFileCandidates(explicit) {
 }
 
 /**
- * Read the Go API key the OpenCode CLI signed in with.
+ * Resolve the Go API key: a key the caller already read (the harness credential
+ * store), then the environment, then the OpenCode CLI's credential file.
  * @param explicit - configured credential file, when one is set.
+ * @param apiKey - key already resolved by the caller, when one is available.
  * @returns the key and the credential source label.
  * @throws {QuotaError} NO_KEY when no credential exists.
  */
-async function resolveApiKey(explicit) {
-  const fromEnv = process.env.OPENCODE_API_KEY?.trim()
-  if (fromEnv) return { key: fromEnv, source: 'OPENCODE_API_KEY' }
+async function resolveApiKey(explicit, apiKey) {
+  const fromCaller = apiKey?.trim()
+  if (fromCaller) return { key: fromCaller, source: 'dsh-credentials' }
+  for (const name of CREDENTIAL_REFS) {
+    const fromEnv = process.env[name]?.trim()
+    if (fromEnv) return { key: fromEnv, source: name }
+  }
   for (const file of authFileCandidates(explicit)) {
     let text
     try {
@@ -92,7 +109,8 @@ async function resolveApiKey(explicit) {
   }
   throw new QuotaError(
     'NO_KEY',
-    'No OpenCode Go API key found. Sign in with the OpenCode CLI, or set OPENCODE_API_KEY.',
+    'No OpenCode Go API key found. Save one in the harness model settings, sign in with the '
+      + `OpenCode CLI, or set ${CREDENTIAL_REFS.join(' / ')}.`,
   )
 }
 
@@ -135,12 +153,12 @@ function normalize(body) {
 
 /**
  * Ask the provider for the current Go windows.
- * @param options - credential file, request budget, and caller cancellation.
+ * @param options - caller-resolved key, credential file, request budget, and caller cancellation.
  * @returns the quota snapshot.
  */
 async function loadOpenCodeGoQuota(options = {}) {
-  const { authFile, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options
-  const auth = await resolveApiKey(authFile)
+  const { authFile, apiKey, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options
+  const auth = await resolveApiKey(authFile, apiKey)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   const forwardAbort = () => controller.abort()
@@ -235,7 +253,7 @@ export function quotaProviderLabel(providerId) {
 /**
  * Read one provider's current quota, reusing a recent reply.
  * @param providerId - harness LLM provider id; defaults to OpenCode Go.
- * @param options - credential file, request budget, and caller cancellation.
+ * @param options - caller-resolved key, credential file, request budget, and caller cancellation.
  * @returns the quota snapshot.
  */
 export async function fetchQuota(providerId = 'opencode-go', options = {}) {

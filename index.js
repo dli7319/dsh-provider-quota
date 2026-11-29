@@ -12,7 +12,7 @@
  * @module @david18284/dsh-provider-quota
  */
 import {
-  defaultQuotaProvider, describeQuota, fetchQuota, isQuotaProvider, QUOTA_PROVIDER_IDS,
+  CREDENTIAL_REFS, defaultQuotaProvider, describeQuota, fetchQuota, isQuotaProvider, QUOTA_PROVIDER_IDS,
   QuotaError, quotaErrorMessage,
 } from './quota.js'
 
@@ -27,6 +27,27 @@ const RPC_CHANNEL = '/provider-quota'
 
 /** The one endpoint this channel serves. */
 const USAGE_ENDPOINT = 'usage'
+
+/**
+ * Read the key a user saved through the harness credential store, if any.
+ *
+ * A stored key never enters the process environment, so `process.env` cannot
+ * see one pasted into the model settings; the reference is resolved per call
+ * instead. Profiles without the credentials service return undefined and keep
+ * the environment and OpenCode CLI fallbacks.
+ *
+ * @param ctx - host plugin context.
+ * @returns the stored key, or undefined when no reference resolves.
+ */
+async function storedApiKey(ctx) {
+  const credentials = ctx.get('credentials')
+  if (credentials === undefined) return undefined
+  for (const ref of CREDENTIAL_REFS) {
+    const hit = await credentials.resolve(ref)
+    if (hit?.value) return hit.value
+  }
+  return undefined
+}
 
 /**
  * Register the model-facing tool and, when the Web connection exists, the
@@ -85,7 +106,7 @@ export function apply(ctx) {
       if (typeof provider !== 'string' || !isQuotaProvider(provider)) {
         throw new Error(`No quota reader for provider "${String(provider)}". Supported: ${QUOTA_PROVIDER_IDS.join(', ')}.`)
       }
-      return await fetchQuota(provider, { signal: exec.signal })
+      return await fetchQuota(provider, { signal: exec.signal, apiKey: await storedApiKey(ctx) })
     },
   })
 
@@ -125,7 +146,7 @@ export function apply(ctx) {
         }
       }
       try {
-        return { ok: true, value: await fetchQuota(provider, { signal }) }
+        return { ok: true, value: await fetchQuota(provider, { signal, apiKey: await storedApiKey(ctx) }) }
       } catch (error) {
         return {
           ok: false,
