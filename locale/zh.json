@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "\u670d\u52a1\u5546\u989d\u5ea6",
-    "description": "\u5728\u8f93\u5165\u6846\u65c1\u663e\u793a\u6240\u9009\u6a21\u578b\u670d\u52a1\u5546\u7684\u8ba2\u9605\u989d\u5ea6\uff0c\u5e76\u901a\u8fc7 provider_quota \u5de5\u5177\u56de\u7b54\u989d\u5ea6\u95ee\u9898\u3002\u5185\u7f6e OpenCode Go \u8bfb\u53d6\u5668\u3002",
+    "description": "在输入框旁显示所选模型服务商的订阅额度，并通过 provider_quota 工具回答额度问题。内置 OpenCode Go 和 CommandCode GOAT 读取器。",
     "detail": "docs/DETAIL.md"
   }
 }

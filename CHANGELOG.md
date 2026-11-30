@@ -6,6 +6,27 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-29
+
+### Added
+
+- CommandCode GOAT reader (`commandcode-goat`): 5-hour and weekly spend caps plus a monthly window
+  synthesized from the billing-period credit pool, with reset times from the `/alpha/billing/*`
+  replies.
+- Per-provider credential references, resolved through the harness credential store before the
+  environment and the provider CLI's auth file. CommandCode falls back to the next credential when
+  the billing API rejects one.
+- `COMMANDCODE_API_URL` support for staging or proxy hosts.
+- Tests for CommandCode normalization, optional-endpoint degradation, auth fallback, and
+  cross-provider credential isolation.
+
+### Changed
+
+- With two supported providers, `provider_quota()` without a `provider` argument now fails as
+  ambiguous; callers name `opencode-go` or `commandcode-goat`.
+- A 404 from CommandCode's undocumented `/alpha` billing surface reports that the endpoints may have
+  moved instead of a generic HTTP error.
+
 ## [0.1.2] - 2026-11-29
 
 ### Added
@@ -48,6 +69,8 @@ First public release.
 - Threshold tones: neutral above 20 % left, amber at ≤ 20 %, red at ≤ 10 %.
 - English and Simplified Chinese plugin metadata; original gauge icon.
 
-[Unreleased]: https://github.com/dli7319/dsh-provider-quota/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/dli7319/dsh-provider-quota/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.2.0
+[0.1.2]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.2
 [0.1.1]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.1
 [0.1.0]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.0

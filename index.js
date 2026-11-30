@@ -12,7 +12,7 @@
  * @module @david18284/dsh-provider-quota
  */
 import {
-  CREDENTIAL_REFS, defaultQuotaProvider, describeQuota, fetchQuota, isQuotaProvider, QUOTA_PROVIDER_IDS,
+  credentialRefsFor, defaultQuotaProvider, describeQuota, fetchQuota, isQuotaProvider, QUOTA_PROVIDER_IDS,
   QuotaError, quotaErrorMessage,
 } from './quota.js'
 
@@ -34,15 +34,19 @@ const USAGE_ENDPOINT = 'usage'
  * A stored key never enters the process environment, so `process.env` cannot
  * see one pasted into the model settings; the reference is resolved per call
  * instead. Profiles without the credentials service return undefined and keep
- * the environment and OpenCode CLI fallbacks.
+ * the environment and provider-CLI fallbacks.
+ *
+ * References are per provider: resolving the OpenCode references here would
+ * otherwise hand an OpenCode key to the CommandCode reader.
  *
  * @param ctx - host plugin context.
+ * @param providerId - harness LLM provider id whose references to resolve.
  * @returns the stored key, or undefined when no reference resolves.
  */
-async function storedApiKey(ctx) {
+async function storedApiKey(ctx, providerId) {
   const credentials = ctx.get('credentials')
   if (credentials === undefined) return undefined
-  for (const ref of CREDENTIAL_REFS) {
+  for (const ref of credentialRefsFor(providerId)) {
     const hit = await credentials.resolve(ref)
     if (hit?.value) return hit.value
   }
@@ -106,7 +110,7 @@ export function apply(ctx) {
       if (typeof provider !== 'string' || !isQuotaProvider(provider)) {
         throw new Error(`No quota reader for provider "${String(provider)}". Supported: ${QUOTA_PROVIDER_IDS.join(', ')}.`)
       }
-      return await fetchQuota(provider, { signal: exec.signal, apiKey: await storedApiKey(ctx) })
+      return await fetchQuota(provider, { signal: exec.signal, apiKey: await storedApiKey(ctx, provider) })
     },
   })
 
@@ -146,7 +150,7 @@ export function apply(ctx) {
         }
       }
       try {
-        return { ok: true, value: await fetchQuota(provider, { signal, apiKey: await storedApiKey(ctx) }) }
+        return { ok: true, value: await fetchQuota(provider, { signal, apiKey: await storedApiKey(ctx, provider) }) }
       } catch (error) {
         return {
           ok: false,

@@ -10,7 +10,7 @@
 
 Subscription quota for your model provider, inside [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness):
 a composer pill that follows the selected model, a popover with the reported windows, and a
-`provider_quota` agent tool. Ships with an **OpenCode Go** reader.
+`provider_quota` agent tool. Ships with **OpenCode Go** and **CommandCode GOAT** readers.
 
 ![Quota popover](./docs/media/popover.png)
 
@@ -26,8 +26,8 @@ a composer pill that follows the selected model, a popover with the reported win
 - **Follows the selected model provider.** The pill appears only while the session's model runs on
   a provider this bundle can read, and disappears for any other provider without a reload.
 - **`provider_quota` agent tool.** Any session can ask for the current quota; returns structured
-  numbers per window plus a plain-text summary. Optional `provider` argument; the provider defaults
-  to the only supported provider when unambiguous.
+  numbers per window plus a plain-text summary. The `provider` argument is required when several
+  readers are registered, as it is now.
 
 ![Pill in the composer dock](./docs/media/pill-row.png)
 
@@ -39,6 +39,7 @@ a composer pill that follows the selected model, a popover with the reported win
 | Web GUI | The composer pill and popover; the `provider_quota` tool also works without it |
 | Node.js | `24.9.0` or newer (the harness's own floor) |
 | OpenCode Go | A key saved in the harness model settings, else `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`, else the OpenCode CLI's `auth.json` |
+| CommandCode GOAT | A key saved in the harness model settings (`COMMANDCODE_GOAT_API_KEY`), else `COMMAND_CODE_API_KEY` / `COMMANDCODE_API_KEY`, else the CommandCode CLI's `~/.commandcode/auth.json` |
 
 ## Install
 
@@ -78,11 +79,11 @@ dsh plugin --profile web remove @david18284/dsh-provider-quota
 ### Agent tool
 
 ```text
-provider_quota()                          # only supported provider, when unambiguous
-provider_quota({"provider": "opencode-go"})
+provider_quota({"provider": "opencode-go"})       # required now that two readers ship
+provider_quota({"provider": "commandcode-goat"})
 ```
 
-Sample result:
+OpenCode Go sample result:
 
 ```text
 OpenCode Go quota (read 2026-11-28T12:13:14.435Z)
@@ -91,30 +92,53 @@ Weekly: 51% left (49% used, resets 2026-11-30T00:00:00.000Z)
 Monthly: 76% left (24% used, resets 2026-12-26T04:33:19.000Z)
 ```
 
+CommandCode GOAT sample result:
+
+```text
+CommandCode GOAT quota (read 2026-11-29T18:22:41.902Z)
+5h: 97.4% left (2.6% used, resets 2026-11-30T05:00:00.000Z)
+Weekly: 56.3% left (43.7% used, resets 2026-12-06T00:00:00.000Z)
+Monthly: 68.2% left (31.8% used, resets 2026-12-03T01:26:37.000Z)
+```
+
 ## How it works
 
 1. The browser half reads the selected model provider from the harness's model-directory service
    and asks the Host for that provider's quota over the authenticated `/provider-quota` RPC bridge.
-2. The Host resolves the credential — the harness credential store's `OPENCODE_GO_API_KEY`
-   reference, then `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY` in the environment, then the OpenCode
-   CLI's `auth.json` — calls the provider's usage endpoint, and normalizes the reply to
+2. The Host resolves the credential per provider — the harness credential store's route reference,
+   then the provider's documented environment variables, then the provider CLI's `auth.json` —
+   calls the provider's usage endpoint, and normalizes the reply to
    `{ provider, label, fetchedAt, windows[] }`. The credential never reaches the browser or the
    session log.
 3. Results are cached per provider. The popover reads on open, every 60 s while open, and on demand;
    folded away it reads every 5 minutes. A provider failure only removes that provider's surface.
 4. The `provider_quota` tool calls the same registry, so any session can ask for the current numbers
-   with structured per-window output plus a plain-text summary.
+   with structured per-window output plus a plain-text summary. With two readers registered, the
+   `provider` argument is required.
 
 ## Supported providers
 
 | Provider id | Plan | Windows | Credential |
 | --- | --- | --- | --- |
 | `opencode-go` | OpenCode Go | 5-hour, weekly, monthly | Harness credential store (`OPENCODE_GO_API_KEY`), else `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`, else the OpenCode CLI's `auth.json` |
+| `commandcode-goat` | CommandCode GOAT | 5-hour, weekly, monthly | Harness credential store (`COMMANDCODE_GOAT_API_KEY`), else `COMMAND_CODE_API_KEY` / `COMMANDCODE_API_KEY`, else the CommandCode CLI's `~/.commandcode/auth.json` |
 
-The OpenCode Go usage endpoint (`https://opencode.ai/zen/go/v1/usage`) is **not documented as a
-public API**; treat the reader as experimental and expect it to need updating if that endpoint
-changes. A provider failure only removes that provider's surface — the plugin leaves the harness
-and every other provider untouched.
+Both usage endpoints are **not documented as public APIs**; treat the readers as experimental and
+expect them to need updating if those endpoints change. The OpenCode Go endpoint is
+`https://opencode.ai/zen/go/v1/usage`. CommandCode uses the same undocumented `/alpha/*` billing
+calls its own CLI makes for `/usage`:
+
+- `GET /alpha/whoami?limits=1` resolves the account and organization id.
+- `GET /alpha/billing/credits` reports the 5-hour and weekly spend windows (`used`, `cap`, `resetAt`).
+- `GET /alpha/billing/subscriptions` supplies the billing period end.
+- `GET /alpha/usage/summary` supplies the billing-period spend.
+
+CommandCode publishes no monthly *rate-limit* window. The plugin synthesizes the monthly row from
+the credit pool — `spent / (spent + remaining)`, where `spent` is `totalMonthlyCredits` (falling back
+to `totalCost`) and `remaining` is `credits.monthlyCredits` — and uses the subscription period end as
+its reset. That keeps the number independent of a hardcoded plan table; if either half is missing,
+the monthly row is omitted rather than invented. A provider failure only removes that provider's
+surface — the plugin leaves the harness and every other provider untouched.
 
 ### Adding a provider
 
@@ -139,8 +163,10 @@ automatically while that provider is selected. PRs welcome.
 
 ## Limitations
 
-- The OpenCode Go usage endpoint is not documented as a public API; the reader is experimental and
-  will need maintenance if that endpoint changes.
+- The OpenCode Go and CommandCode `/alpha` usage endpoints are not documented as public APIs; the
+  readers are experimental and will need maintenance if those endpoints change.
+- CommandCode's monthly row is a credit-pool percentage, not a provider-published rate-limit window;
+  it is omitted when the billing period's spend or remaining credits are unavailable.
 - Quota values are provider-reported; the plugin does not verify them independently.
 - The pill and popover are Web-only. The `provider_quota` tool is Host-side and works in any
   session.
@@ -154,7 +180,8 @@ This bundle has no build step and no runtime dependencies: plain ES modules for 
 harness's model-directory service and asks the Host for that provider's quota over RPC.
 
 ```sh
-npm run check          # syntax + manifest invariants, no dependencies
+npm run check          # syntax + manifest invariants + reader tests, no dependencies
+npm test               # credential and reader tests only
 npm pack --dry-run     # inspect the publishable tarball
 ```
 
@@ -169,6 +196,8 @@ Bundle layout:
 | `locale/` | Plugin display metadata |
 | `docs/DETAIL.md` | Plugin detail page |
 | `scripts/check.mjs` | Syntax and manifest checks |
+| `scripts/test-credentials.mjs` | Per-provider credential precedence and isolation |
+| `scripts/test-commandcode.mjs` | CommandCode normalization and failure modes |
 | `docs/media/` | README screenshots |
 
 For a linked developer install, point the plugin manager at this directory and reload the page.
