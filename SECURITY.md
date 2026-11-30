@@ -15,9 +15,11 @@ the impact, and reproduction steps or a proof of concept.
 ## Scope notes
 
 - The plugin reads a provider API key from the local OpenCode credential file (or
-  `OPENCODE_API_KEY`) inside the harness host process. It never forwards the key to the browser or
-  writes it to the session log. Reports involving credential handling are in scope.
+  `OPENCODE_API_KEY`), from the CommandCode CLI's `~/.commandcode/auth.json` (or
+  `COMMAND_CODE_API_KEY`), or from the harness credential store, inside the harness host process.
+  It never forwards the key to the browser or writes it to the session log. Reports involving
+  credential handling are in scope.
 - The browser half talks to the host through the harness's authenticated RPC bridge; there is no
   public HTTP route for quota data.
-- Quota values are whatever the provider reports; the plugin does not estimate, cache beyond
-  30 seconds, or persist them.
+- Quota values are whatever the provider reports; the plugin does not verify them. CommandCode's
+  monthly row is derived from the provider's billing-period spend and remaining credits.

@@ -83,6 +83,16 @@ const client = read('client.js')
 if (client.includes(`id: '${pkg.name}'`)) pass('client module id matches package name')
 else fail('client.js module id must match the package name')
 
+// Both halves keep a provider registry; a provider that exists in only one is
+// invisible to the pill or has no Host reader, so assert they stay in step.
+const quota = read('quota.js')
+for (const providerId of ['opencode-go', 'commandcode-goat']) {
+  if (quota.includes(`'${providerId}'`)) pass(`quota.js registers ${providerId}`)
+  else fail(`quota.js must register ${providerId}`)
+  if (client.includes(`'${providerId}'`)) pass(`client.js renders ${providerId}`)
+  else fail(`client.js must render ${providerId}`)
+}
+
 // 7. Published file allowlist: every runtime file ships, screenshots do not.
 const files = pkg.files ?? []
 for (const required of ['index.js', 'quota.js', 'client.js', 'cordis.patch.yml', 'locale', 'docs/DETAIL.md', 'icon.svg']) {

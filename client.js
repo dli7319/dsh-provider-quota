@@ -24,6 +24,7 @@ window.__ModuleLoader__.load({
      */
     const QUOTA_PROVIDERS = {
       'opencode-go': { label: 'OpenCode Go' },
+      'commandcode-goat': { label: 'CommandCode GOAT' },
     };
 
     /* Dictionaries for the panel copy; en is also the structural fallback. */
@@ -488,7 +489,7 @@ window.__ModuleLoader__.load({
       const restingColor = active ? 'var(--dsw-alias-label-secondary)' : 'var(--dsw-alias-label-tertiary)';
       const reading = current.status === 'loading'
         ? '…'
-        : current.status === 'error'
+        : current.status === 'error' || worstEntry === undefined
           ? '—'
           : `${t(`window.${worstEntry.id}`)} ${t('percentLeft', { percent: worstPercent })}`;
       const readingColor = current.status !== 'ready'

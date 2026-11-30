@@ -1,8 +1,8 @@
 # Provider quota
 
 Shows subscription quota for the model provider selected in the composer, and
-lets any agent read it. Ships with one reader, OpenCode Go; the provider list is
-extensible.
+lets any agent read it. Ships with two readers, OpenCode Go and CommandCode
+GOAT; the provider list is extensible.
 
 ## What it adds
 
@@ -63,10 +63,38 @@ Read-only, in this order:
 The key is sent only to `https://opencode.ai/zen/go/v1/usage` and never reaches
 the browser or the session log.
 
+## Where the shipped CommandCode GOAT reader gets its credential
+
+Read-only, in this order:
+
+1. The harness credential store, resolving `COMMANDCODE_GOAT_API_KEY`,
+   `COMMAND_CODE_API_KEY`, and then `COMMANDCODE_API_KEY`. A key saved in the
+   harness model settings lives here, because a stored value never enters the
+   process environment.
+2. The same names in the harness process environment.
+3. `~/.commandcode/auth.json` (written by `cmd login`): its top-level `apiKey` or
+   `api_key`.
+
+A route key the billing API rejects can fall through to the next distinct
+credential, so a Provider-API-scoped route key does not block a CLI or
+environment key. The reader calls `https://api.commandcode.ai/alpha/whoami`,
+`/alpha/billing/credits`, `/alpha/billing/subscriptions`, and
+`/alpha/usage/summary`; `COMMANDCODE_API_URL` overrides the host. The key is
+sent only to that host and never reaches the browser or the session log.
+
+The rolling CommandCode windows are spend caps (`used / cap`). The monthly row is
+not a provider-published window: it is the billing-period credit pool,
+`spent / (spent + remaining)`, with the subscription period end as its reset.
+When either half is missing the monthly row is omitted rather than invented.
+
 ## Limitations
 
-- Quota percentages are whatever the provider reports; the harness does not
+- OpenCode Go percentages are whatever the provider reports; CommandCode's
+  rolling percentages are computed from the provider's `used` and `cap`, and its
+  monthly percentage from the credit pool. The harness does not otherwise
   estimate or reconcile them.
+- The CommandCode billing calls are the undocumented `/alpha` endpoints its CLI
+  uses; they may change without notice.
 - A short window can reset while the popover is open; the displayed time is
   refreshed by the next read rather than by a live timer.
 - No history, charts, or notifications — only the provider's current windows.

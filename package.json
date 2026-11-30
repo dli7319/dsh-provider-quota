@@ -1,7 +1,7 @@
 {
   "name": "@david18284/dsh-provider-quota",
-  "version": "0.1.2",
-  "description": "Provider subscription quota for DeepSeek Harness: a composer pill that follows the selected model provider, a popover with the reported windows, and a provider_quota agent tool. Ships with an OpenCode Go reader.",
+  "version": "0.2.0",
+  "description": "Provider subscription quota for DeepSeek Harness: a composer pill that follows the selected model provider, a popover with the reported windows, and a provider_quota agent tool. Ships with OpenCode Go and CommandCode GOAT readers.",
   "license": "MIT",
   "author": "David Li",
   "type": "module",
@@ -14,6 +14,9 @@
     "usage",
     "opencode",
     "opencode-go",
+    "commandcode",
+    "commandcode-goat",
+    "command-code",
     "agent-tool"
   ],
   "repository": {
@@ -29,8 +32,8 @@
     "node": ">=24.9.0"
   },
   "scripts": {
-    "check": "node scripts/check.mjs && node scripts/test-credentials.mjs",
-    "test": "node scripts/test-credentials.mjs"
+    "check": "node scripts/check.mjs && node scripts/test-credentials.mjs && node scripts/test-commandcode.mjs",
+    "test": "node scripts/test-credentials.mjs && node scripts/test-commandcode.mjs"
   },
   "publishConfig": {
     "access": "public"
