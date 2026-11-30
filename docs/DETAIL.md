@@ -35,6 +35,53 @@ GOAT; the provider list is extensible.
 - **Authenticated Web channel.** The panel does not use a public HTTP route; it
   calls the `/provider-quota` RPC channel over the harness API bridge, so the
   host's existing Origin and browser-authentication checks apply.
+- **Cordis service `providerQuota`.** Other host plugins can read the same
+  snapshots without the RPC bridge or a tool call. The service is registered
+  from `apply(ctx)` with `ctx.provide`, is owned by the plugin fiber, and shares
+  the readers, credential resolution, cache, and in-flight deduplication.
+
+## The `providerQuota` service
+
+The service is read-only and owned by the plugin fiber, so it disappears when
+the plugin unloads. It does not require the Web connection or a mounted
+credentials service to register; each read resolves the provider's credential
+exactly as the tool does, and a caller never passes a key.
+
+```js
+const quota = ctx.get('providerQuota')
+const snapshot = await quota?.read('opencode-go', { maxAgeMs: 60_000 })
+const burst = snapshot?.windows.find((window) => window.kind === 'burst')
+```
+
+- `supported()` returns the frozen list of provider ids with a reader.
+- `read(provider, { maxAgeMs, signal })` resolves the snapshot, or `undefined`
+  when the provider has no reader (`UNKNOWN_PROVIDER` is never thrown to the
+  caller). Real failures throw `QuotaError` with its existing stable `code`.
+  `signal` is forwarded to the provider request.
+- `maxAgeMs` is acceptable staleness of a cached reply, not a new TTL floor:
+  default `30_000`, `0` forces a fresh read, `Infinity` accepts any cached
+  reply. Concurrent reads for one provider share one request.
+- When a request reaches the provider (a cache miss or forced fresh read), the
+  host emits `provider-quota/updated` with `{ provider, snapshot }`. Cache hits
+  do not emit.
+
+### Window classification
+
+Window ids are provider-local and must not be branched on. Every window carries
+a required `kind`; `periodMs` is optional corroboration present only when the
+reader knows the window length.
+
+| `kind` | Meaning | `periodMs` |
+| --- | --- | --- |
+| `burst` | Short rolling cap; primary pressure signal. | `18_000_000` (5 h) |
+| `period` | Weekly cap; secondary floor and expiry ordering. | `604_800_000` (7 d) |
+| `cycle` | Billing-cycle credit pool; hard exhaustion only. | omitted |
+
+Both readers classify their 5-hour window as `burst`, their weekly window as
+`period`, and their monthly window as `cycle`. OpenCode reports its monthly
+window; CommandCode synthesizes one from the billing-period credit pool, so its
+length is not knowable from the reply. `remainingPercent` stays 0–100 with one
+decimal, and `status`, `usedPercent`, and `resetsAt` are unchanged.
 
 ## Adding another provider
 

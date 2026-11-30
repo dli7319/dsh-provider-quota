@@ -28,6 +28,9 @@ a composer pill that follows the selected model, a popover with the reported win
 - **`provider_quota` agent tool.** Any session can ask for the current quota; returns structured
   numbers per window plus a plain-text summary. The `provider` argument is required when several
   readers are registered, as it is now.
+- **`providerQuota` Cordis service.** Other host plugins in the same profile can read the same
+  snapshots directly, with a caller-controlled cache age and an update event, without the RPC
+  bridge or a tool call.
 
 ![Pill in the composer dock](./docs/media/pill-row.png)
 
@@ -101,6 +104,59 @@ Weekly: 56.3% left (43.7% used, resets 2026-12-06T00:00:00.000Z)
 Monthly: 68.2% left (31.8% used, resets 2026-12-03T01:26:37.000Z)
 ```
 
+### Cordis service (`providerQuota`)
+
+Other host plugins in the same profile can consume quota as a Cordis service instead of calling the
+tool or the RPC channel. The plugin registers `providerQuota` from `apply(ctx)` with
+`ctx.provide`; the service is owned by the plugin fiber and disappears when the plugin unloads. It
+does not need the Web connection or the credentials service to be mounted to register, and it
+resolves credentials the same way the tool does (the harness credential store, then the
+provider's environment and CLI fallbacks). A caller never passes a key.
+
+```js
+const quota = ctx.get('providerQuota')
+if (quota?.supported().includes(member.provider)) {
+  const snapshot = await quota.read(member.provider, { maxAgeMs: 60_000 })
+  const burst = snapshot?.windows.find((window) => window.kind === 'burst')
+  if (burst?.status === 'exhausted' || (burst && burst.remainingPercent < 15)) markUnhealthy(member)
+}
+```
+
+| Call | Behavior |
+| --- | --- |
+| `supported()` | Frozen list of the provider ids that have a reader. |
+| `read(provider, options?)` | Resolves the snapshot, or `undefined` when the provider has no reader. Real failures throw `QuotaError` with its stable `code`. |
+| `options.maxAgeMs` | Acceptable staleness of a cached reply. Default `30_000`; `0` forces a fresh read; `Infinity` accepts any cached reply. |
+| `options.signal` | Forwarded to the provider request as an `AbortSignal`. |
+
+Concurrent reads for one provider share one provider request. After a request reaches the provider
+(not a cache hit), the service emits `provider-quota/updated` on the plugin context:
+
+```js
+ctx.on('provider-quota/updated', ({ provider, snapshot }) => { /* ... */ })
+```
+
+`read()` accepts no key argument; the plugin resolves the provider's credential itself.
+
+### Window classification
+
+Every window carries a required `kind`. Window ids are **provider-local** and not stable across
+providers, so callers branch on `kind`, never on `id`.
+
+| Provider | Window | `kind` | `periodMs` |
+| --- | --- | --- | --- |
+| `opencode-go` | 5h (`fiveHour`; the raw reply id is `rolling`) | `burst` | `18_000_000` |
+| `opencode-go` | Weekly | `period` | `604_800_000` |
+| `opencode-go` | Monthly | `cycle` | omitted |
+| `commandcode-goat` | 5h (`fiveHour`) | `burst` | `18_000_000` |
+| `commandcode-goat` | Weekly | `period` | `604_800_000` |
+| `commandcode-goat` | Monthly (synthesized from credits) | `cycle` | omitted |
+
+`kind` is authoritative; `periodMs` is optional corroboration and is present only when the reader
+knows the window length. A 5 h window is `burst` (the primary pressure signal), a weekly window is
+`period`, and a monthly billing-cycle window is `cycle` (hard exhaustion only). `resetsAt` is an
+instant, not a duration, so it is for ordering and display, not classification.
+
 ## How it works
 
 1. The browser half reads the selected model provider from the harness's model-directory service
@@ -115,6 +171,9 @@ Monthly: 68.2% left (31.8% used, resets 2026-12-03T01:26:37.000Z)
 4. The `provider_quota` tool calls the same registry, so any session can ask for the current numbers
    with structured per-window output plus a plain-text summary. With two readers registered, the
    `provider` argument is required.
+5. The `providerQuota` Cordis service wraps that registry for other host plugins: it honors a
+   caller's `maxAgeMs`, shares in-flight requests, and emits `provider-quota/updated` once per
+   provider request.
 
 ## Supported providers
 
@@ -189,7 +248,7 @@ Bundle layout:
 
 | File | Role |
 | --- | --- |
-| `index.js` | Host half: `provider_quota` tool, `/provider-quota` RPC, per-provider caching |
+| `index.js` | Host half: `providerQuota` service, `provider_quota` tool, `/provider-quota` RPC, per-provider caching |
 | `quota.js` | Provider registry and quota readers |
 | `client.js` | Browser half: the composer pill, popover, and provider selection |
 | `cordis.patch.yml` | Bundle patch inserting the plugin row |
@@ -198,6 +257,7 @@ Bundle layout:
 | `scripts/check.mjs` | Syntax and manifest checks |
 | `scripts/test-credentials.mjs` | Per-provider credential precedence and isolation |
 | `scripts/test-commandcode.mjs` | CommandCode normalization and failure modes |
+| `scripts/test-service.mjs` | `providerQuota` cache, event, and window-classification contract |
 | `docs/media/` | README screenshots |
 
 For a linked developer install, point the plugin manager at this directory and reload the page.

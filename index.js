@@ -25,6 +25,9 @@ export const inject = ['tools']
 /** Authenticated logical RPC channel the browser panel calls. */
 const RPC_CHANNEL = '/provider-quota'
 
+/** Host event emitted after a provider request produces a fresh snapshot. */
+const UPDATE_EVENT = 'provider-quota/updated'
+
 /** The one endpoint this channel serves. */
 const USAGE_ENDPOINT = 'usage'
 
@@ -54,11 +57,61 @@ async function storedApiKey(ctx, providerId) {
 }
 
 /**
+ * Read one provider's quota for a plugin surface, resolving the credential and
+ * emitting `provider-quota/updated` for every provider request that succeeds.
+ *
+ * The hook travels into the in-flight request, so concurrent readers of one
+ * provider share both the request and its single event. Cache hits never run it.
+ *
+ * @param ctx - host plugin context.
+ * @param provider - supported harness LLM provider id.
+ * @param options - acceptable staleness of a cached reply and caller cancellation.
+ * @returns the quota snapshot.
+ */
+async function readProviderQuota(ctx, provider, options = {}) {
+  return await fetchQuota(provider, {
+    ...options,
+    apiKey: await storedApiKey(ctx, provider),
+    onRead: (snapshot) => ctx.emit(UPDATE_EVENT, { provider: snapshot.provider, snapshot }),
+  })
+}
+
+/**
+ * Build the read-only `providerQuota` service bound to one plugin context.
+ *
+ * The service owns no state of its own: reads reuse the registry cache and
+ * credential resolution the tool and RPC channel already use. A provider with
+ * no reader resolves `undefined` instead of throwing, so a routing caller can
+ * ask about any member without special-casing `UNKNOWN_PROVIDER`; real failures
+ * still surface as `QuotaError` with their stable code.
+ *
+ * @param ctx - host plugin context.
+ * @returns the service implementation registered with `ctx.provide`.
+ */
+function providerQuotaService(ctx) {
+  return {
+    /** @returns the frozen ids of providers that have a reader. */
+    supported: () => QUOTA_PROVIDER_IDS,
+    /**
+     * @param provider - harness LLM provider id.
+     * @param options - acceptable staleness of a cached reply and caller cancellation.
+     * @returns the snapshot, or undefined when the provider has no reader.
+     */
+    read: async (provider, options = {}) => {
+      if (!isQuotaProvider(provider)) return undefined
+      return await readProviderQuota(ctx, provider, options)
+    },
+  }
+}
+
+/**
  * Register the model-facing tool and, when the Web connection exists, the
  * browser-facing quota channel.
  * @param ctx - host plugin context.
  */
 export function apply(ctx) {
+  ctx.provide('providerQuota', providerQuotaService(ctx))
+
   ctx.tools.register({
     name: 'provider_quota',
     description: 'Report subscription quota for a supported provider route: the remaining share of each reported '
@@ -88,10 +141,16 @@ export function apply(ctx) {
             items: {
               type: 'object',
               additionalProperties: false,
-              required: ['id', 'label', 'status', 'usedPercent', 'remainingPercent'],
+              required: ['id', 'label', 'kind', 'status', 'usedPercent', 'remainingPercent'],
               properties: {
-                id: { type: 'string', description: 'Stable window id: fiveHour, weekly, or monthly.' },
+                id: { type: 'string', description: 'Provider-local window id; not stable across providers.' },
                 label: { type: 'string', description: 'Short display label, such as 5h.' },
+                kind: {
+                  type: 'string',
+                  enum: ['burst', 'period', 'cycle'],
+                  description: 'Window class: burst (short rolling), period (weekly), or cycle (billing period).',
+                },
+                periodMs: { type: 'number', description: 'Window length in milliseconds, when the reader knows it.' },
                 status: { type: 'string', description: 'Provider status, such as ok or rate-limited.' },
                 usedPercent: { type: 'number', description: 'Share of the window already used, 0-100.' },
                 remainingPercent: { type: 'number', description: 'Share of the window still available, 0-100.' },
@@ -110,7 +169,7 @@ export function apply(ctx) {
       if (typeof provider !== 'string' || !isQuotaProvider(provider)) {
         throw new Error(`No quota reader for provider "${String(provider)}". Supported: ${QUOTA_PROVIDER_IDS.join(', ')}.`)
       }
-      return await fetchQuota(provider, { signal: exec.signal, apiKey: await storedApiKey(ctx, provider) })
+      return await readProviderQuota(ctx, provider, { signal: exec.signal })
     },
   })
 
@@ -150,7 +209,7 @@ export function apply(ctx) {
         }
       }
       try {
-        return { ok: true, value: await fetchQuota(provider, { signal, apiKey: await storedApiKey(ctx, provider) }) }
+        return { ok: true, value: await readProviderQuota(ctx, provider, { signal }) }
       } catch (error) {
         return {
           ok: false,

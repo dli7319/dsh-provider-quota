@@ -90,6 +90,8 @@ function host(credentials) {
   apply({
     tools: { register: (definition) => { tool = definition } },
     get: (name) => (name === 'credentials' ? credentials : undefined),
+    provide: () => () => {},
+    emit: () => {},
     inject: () => {},
   })
   return tool

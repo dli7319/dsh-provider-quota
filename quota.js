@@ -50,12 +50,18 @@ const COMMANDCODE_PATHS = Object.freeze({
   summary: '/alpha/usage/summary',
 })
 
+/** Length of a 5-hour burst window, when a reader knows it. */
+const BURST_WINDOW_MS = 18_000_000
+
+/** Length of a weekly period window, when a reader knows it. */
+const PERIOD_WINDOW_MS = 604_800_000
+
 /** One OpenCode usage window, in reporting order. */
-const WINDOWS = [
-  { id: 'rolling', key: 'fiveHour', label: '5h' },
-  { id: 'weekly', key: 'weekly', label: 'Weekly' },
-  { id: 'monthly', key: 'monthly', label: 'Monthly' },
-]
+const WINDOWS = Object.freeze([
+  { id: 'rolling', key: 'fiveHour', label: '5h', kind: 'burst', periodMs: BURST_WINDOW_MS },
+  { id: 'weekly', key: 'weekly', label: 'Weekly', kind: 'period', periodMs: PERIOD_WINDOW_MS },
+  { id: 'monthly', key: 'monthly', label: 'Monthly', kind: 'cycle' },
+])
 
 /** Cooperative request budget for one provider call. */
 const DEFAULT_TIMEOUT_MS = 15_000
@@ -161,6 +167,8 @@ function normalize(body) {
     windows.push({
       id: window.key,
       label: window.label,
+      kind: window.kind,
+      ...(window.periodMs === undefined ? {} : { periodMs: window.periodMs }),
       status,
       usedPercent: exhausted ? 100 : percent,
       remainingPercent: exhausted ? 0 : 100 - percent,
@@ -462,6 +470,15 @@ function commandCodeOrgId(whoami) {
 }
 
 /**
+ * CommandCode spend-cap windows, in reporting order. The monthly credit pool is
+ * synthesized separately because its length is not knowable from the reply.
+ */
+const COMMANDCODE_WINDOWS = Object.freeze([
+  { id: 'fiveHour', label: '5h', kind: 'burst', periodMs: BURST_WINDOW_MS },
+  { id: 'weekly', label: 'Weekly', kind: 'period', periodMs: PERIOD_WINDOW_MS },
+])
+
+/**
  * Normalize CommandCode's billing replies into the shape both surfaces report.
  *
  * The rolling windows are spend caps (`used / cap`). The monthly figure is not
@@ -484,8 +501,8 @@ function normalizeCommandCode(replies) {
     : {}
 
   const windows = []
-  for (const [id, label] of [['fiveHour', '5h'], ['weekly', 'Weekly']]) {
-    const raw = limits[id]
+  for (const window of COMMANDCODE_WINDOWS) {
+    const raw = limits[window.id]
     if (raw === null || typeof raw !== 'object') continue
     const used = numberFrom(raw.used)
     const cap = numberFrom(raw.cap)
@@ -496,8 +513,10 @@ function normalizeCommandCode(replies) {
     const exhausted = raw.exceeded === true || usedPercent >= 100 || remainingPercent <= 0
     const resetsAt = toIsoTimestamp(raw.resetAt)
     windows.push({
-      id,
-      label,
+      id: window.id,
+      label: window.label,
+      kind: window.kind,
+      periodMs: window.periodMs,
       status: exhausted ? 'exhausted' : 'ok',
       usedPercent: exhausted ? 100 : usedPercent,
       remainingPercent: exhausted ? 0 : remainingPercent,
@@ -520,6 +539,7 @@ function normalizeCommandCode(replies) {
       windows.push({
         id: 'monthly',
         label: 'Monthly',
+        kind: 'cycle',
         status: exhausted ? 'exhausted' : 'ok',
         usedPercent: exhausted ? 100 : usedPercent,
         remainingPercent: exhausted ? 0 : remainingPercent,
@@ -694,9 +714,13 @@ export function quotaProviderLabel(providerId) {
 }
 
 /**
- * Read one provider's current quota, reusing a recent reply.
+ * Read one provider's current quota, reusing a cached reply within an
+ * acceptable age.
  * @param providerId - harness LLM provider id; defaults to OpenCode Go.
- * @param options - caller-resolved key, credential file, request budget, and caller cancellation.
+ * @param options - caller-resolved key, credential file, request budget, and
+ *   caller cancellation, plus `maxAgeMs` (acceptable staleness; default 30 s,
+ *   `0` forces a read, `Infinity` accepts any cached reply) and `onRead`
+ *   (internal hook run once per provider request that succeeds).
  * @returns the quota snapshot.
  */
 export async function fetchQuota(providerId = 'opencode-go', options = {}) {
@@ -707,12 +731,14 @@ export async function fetchQuota(providerId = 'opencode-go', options = {}) {
       `No quota reader for provider "${providerId}". Supported: ${QUOTA_PROVIDER_IDS.join(', ')}.`,
     )
   }
+  const { maxAgeMs = CACHE_TTL_MS, onRead, ...readOptions } = options
   const cached = caches.get(providerId)
-  if (cached !== undefined && Date.now() - cached.at < CACHE_TTL_MS) return cached.value
+  if (maxAgeMs > 0 && cached !== undefined && Date.now() - cached.at <= maxAgeMs) return cached.value
   const inflight = inflights.get(providerId)
   if (inflight !== undefined) return inflight
-  const pending = provider.read(options).then((value) => {
+  const pending = provider.read(readOptions).then((value) => {
     caches.set(providerId, { at: Date.now(), value })
+    onRead?.(value)
     return value
   }).finally(() => {
     inflights.delete(providerId)

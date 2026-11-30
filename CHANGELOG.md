@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-11-30
+
+### Added
+
+- `providerQuota` Cordis service, registered from `apply(ctx)` with `ctx.provide` and owned by the
+  plugin fiber. Other host plugins can call `supported()` and `read(provider, { maxAgeMs, signal })`
+  without the RPC bridge, a tool call, or an exported `quota.js`. Unsupported providers resolve
+  `undefined`; real failures still throw `QuotaError` with their stable code.
+- Every quota window now carries a required `kind` (`burst`, `period`, or `cycle`) and, when the
+  reader knows the window length, `periodMs`: 5-hour windows are `burst` (18,000,000 ms), weekly
+  windows are `period` (604,800,000 ms), and monthly billing-cycle windows are `cycle` without a
+  duration.
+- `provider-quota/updated` is emitted with `{ provider, snapshot }` after each provider request
+  that succeeds; cache hits do not emit.
+- `scripts/test-service.mjs` covers unsupported providers, `maxAgeMs` cache semantics, concurrent
+  deduplication, window classification, event counts, signal forwarding, and cache survival after a
+  failed read.
+
+### Changed
+
+- `fetchQuota` accepts `maxAgeMs` as acceptable staleness instead of a fixed cache floor: the
+  default stays 30 s, `0` forces a fresh read, and `Infinity` accepts any cached reply.
+- The `provider_quota` tool's output schema enumerates `kind` and the optional `periodMs`.
+
 ## [0.2.0] - 2026-11-29
 
 ### Added
@@ -69,7 +93,8 @@ First public release.
 - Threshold tones: neutral above 20 % left, amber at ≤ 20 %, red at ≤ 10 %.
 - English and Simplified Chinese plugin metadata; original gauge icon.
 
-[Unreleased]: https://github.com/dli7319/dsh-provider-quota/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/dli7319/dsh-provider-quota/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.3.0
 [0.2.0]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.2.0
 [0.1.2]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.2
 [0.1.1]: https://github.com/dli7319/dsh-provider-quota/releases/tag/v0.1.1
